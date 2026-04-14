@@ -36,7 +36,7 @@ return {
                 short_code = "abc",
                 title = "Resolved",
                 language = "lua",
-                color = "blue",
+                color = vim.NIL,
                 content = "print('x')",
                 is_public = false,
                 is_pinned = true,
@@ -129,6 +129,7 @@ return {
         fetched = result
       end)
       assert(fetched.ok.short_code == "abc")
+      assert(fetched.ok.color == nil)
 
       local created
       backend.create_snippet(
@@ -159,6 +160,19 @@ return {
         end
       )
       assert(updated.ok.title == "Updated")
+
+      local invalid_color
+      local calls_before_invalid = #calls
+      backend.update_snippet(
+        "resolved-id",
+        { title = "Updated", content = "body2", color = "yellow" },
+        function(result)
+          invalid_color = result
+        end
+      )
+      assert(invalid_color.err)
+      assert(invalid_color.err.message:match("Invalid color"))
+      assert(#calls == calls_before_invalid)
 
       local pinned
       backend.toggle_pin("resolved-id", function(result)

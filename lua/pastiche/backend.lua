@@ -5,15 +5,27 @@ local M = {}
 local runner = function(argv, opts, cb)
   cli.run(argv, opts, cb)
 end
+local valid_colors = {
+  red = true,
+  orange = true,
+  green = true,
+  blue = true,
+  purple = true,
+  none = true,
+}
 
 local function normalize_snippet(data)
   local snippet = data and (data.snippet or data.item or data) or {}
+  local color = snippet.color
+  if color == vim.NIL then
+    color = nil
+  end
   return {
     id = snippet.id,
     short_code = snippet.short_code or snippet.shortCode,
     title = snippet.title or "Untitled",
     language = snippet.language,
-    color = snippet.color,
+    color = color,
     content = snippet.content or "",
     is_public = snippet.is_public == true or snippet.public == true,
     is_pinned = snippet.is_pinned == true or snippet.pinned == true,
@@ -28,6 +40,24 @@ local function passthrough(cb, mapper)
     end
     cb({ ok = mapper(result.ok) })
   end
+end
+
+local function validate_color(color)
+  if color == nil then
+    return nil
+  end
+  if valid_colors[color] then
+    return nil
+  end
+  return {
+    err = {
+      message = string.format(
+        "Invalid color '%s'. Use one of: red, orange, green, blue, purple, none",
+        tostring(color)
+      ),
+      code = 2,
+    },
+  }
 end
 
 function M.list_snippets(params, cb)
@@ -111,6 +141,11 @@ function M.create_snippet(fields, cb)
 end
 
 function M.update_snippet(id, fields, cb)
+  local color_error = validate_color(fields.color)
+  if color_error then
+    cb(color_error)
+    return
+  end
   local argv = { "snippets", "update", id, "--content", fields.content or "" }
   if fields.title then
     vim.list_extend(argv, { "--title", fields.title })

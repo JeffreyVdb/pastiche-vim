@@ -10,6 +10,8 @@ Layers:
 
 Goal: keep UI logic independent from CLI details so future HTTP backend can slot behind same backend contract.
 
+Command-layer actions that only need local buffer metadata, such as copying the current snippet's short code to the `+` clipboard register, belong here too. They should not call the backend when the buffer already has the needed state.
+
 ```mermaid
 flowchart TD
   U[User commands + keymaps] --> C[commands.lua]

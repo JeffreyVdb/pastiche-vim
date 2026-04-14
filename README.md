@@ -68,6 +68,7 @@ require("pastiche").setup({
 - `:PasticheVSplitOpen [short_code_or_uuid]`
 - `:PasticheSplitOpen [short_code_or_uuid]`
 - `:PasticheNew`
+- `:PasticheCopyShortCode`
 - `:PastichePin`
 - `:PasticheShare`
 - `:PasticheRename`
@@ -78,6 +79,8 @@ require("pastiche").setup({
 ## Keymaps
 
 Opt-in only with `keymaps.enabled = true`.
+
+`PasticheCopyShortCode` copies the short code from the currently opened existing managed snippet buffer into Neovim's `+` register. It does not resolve short codes or call the backend; it only reads buffer-local metadata and verifies the clipboard write by reading the register back.
 
 Global:
 - `<leader>ps` sidebar

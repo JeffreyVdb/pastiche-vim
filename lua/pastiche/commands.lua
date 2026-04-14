@@ -23,6 +23,12 @@ local function d()
   deps.notify = deps.notify or function(message, level)
     notify.notify(message, level)
   end
+  deps.clipboard_set = deps.clipboard_set or function(register, value)
+    vim.fn.setreg(register, value)
+  end
+  deps.clipboard_get = deps.clipboard_get or function(register)
+    return vim.fn.getreg(register)
+  end
   deps.ui_input = deps.ui_input or function(opts, cb)
     vim.ui.input(opts, cb)
   end
@@ -101,6 +107,29 @@ local function refresh_current_snippet()
   end)
 end
 
+local function copy_current_short_code()
+  local bufnr = vim.api.nvim_get_current_buf()
+  if vim.b[bufnr].pastiche_managed ~= true or vim.b[bufnr].pastiche_mode ~= "existing" then
+    d().notify("Pastiche copy requires existing managed snippet", vim.log.levels.ERROR)
+    return
+  end
+
+  local short_code = vim.b[bufnr].pastiche_short_code
+  if type(short_code) ~= "string" or vim.trim(short_code) == "" then
+    d().notify("Current snippet has no short code yet", vim.log.levels.ERROR)
+    return
+  end
+
+  local ok_set = pcall(d().clipboard_set, "+", short_code)
+  local ok_get, copied = pcall(d().clipboard_get, "+")
+  if not ok_set or not ok_get or copied ~= short_code then
+    d().notify("Could not copy short code to clipboard register +", vim.log.levels.ERROR)
+    return
+  end
+
+  d().notify("Copied Pastiche short code to clipboard: " .. short_code)
+end
+
 function M.setup()
   if registered then
     return
@@ -145,6 +174,10 @@ function M.setup()
 
   vim.api.nvim_create_user_command("PasticheNew", function()
     d().buffers.open_new()
+  end, {})
+
+  vim.api.nvim_create_user_command("PasticheCopyShortCode", function()
+    copy_current_short_code()
   end, {})
 
   vim.api.nvim_create_user_command("PastichePin", function()

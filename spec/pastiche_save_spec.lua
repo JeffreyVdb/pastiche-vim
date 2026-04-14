@@ -73,6 +73,22 @@ return {
       save.save_buffer(new_buf)
       assert(calls[3].op == "update")
       assert(vim.bo[new_buf].modified == true)
+
+      vim.b[new_buf].pastiche_color = "yellow"
+      vim.api.nvim_buf_set_lines(new_buf, 0, -1, false, { "still here" })
+      vim.bo[new_buf].modified = true
+      save.save_buffer(new_buf)
+      assert(#calls == 3)
+      assert(vim.bo[new_buf].modified == true)
+
+      vim.b[new_buf].pastiche_color = vim.NIL
+      vim.api.nvim_buf_set_lines(new_buf, 0, -1, false, { "nil color ok" })
+      vim.bo[new_buf].modified = true
+      save.save_buffer(new_buf)
+      assert(#calls == 4)
+      assert(calls[4].op == "update")
+      assert(calls[4].fields.color == nil)
+      assert(vim.bo[new_buf].modified == false)
     end,
   },
 }

@@ -27,16 +27,58 @@ local function focus_buffer(bufnr, mode)
   return bufnr
 end
 
+local function normalize_value(value)
+  if value == vim.NIL then
+    return nil
+  end
+  return value
+end
+
+local function derive_filetype(bufnr, language)
+  if type(language) ~= "string" then
+    return "text"
+  end
+
+  local trimmed = vim.trim(language)
+  if trimmed == "" then
+    return "text"
+  end
+
+  local candidates = { trimmed }
+  local first_token = trimmed:match("^([^%s]+)")
+  if first_token and first_token ~= trimmed then
+    candidates[#candidates + 1] = first_token
+  end
+  candidates[#candidates + 1] = "text"
+
+  for _, candidate in ipairs(candidates) do
+    local ok = pcall(function()
+      vim.bo[bufnr].filetype = candidate
+    end)
+    if ok then
+      return candidate
+    end
+  end
+
+  return "text"
+end
+
 local function set_buffer_metadata(bufnr, snippet)
+  local short_code = normalize_value(snippet.short_code)
+  local title = normalize_value(snippet.title)
+  local language = normalize_value(snippet.language)
+  local color = normalize_value(snippet.color)
+
   vim.b[bufnr].pastiche_managed = true
-  vim.b[bufnr].pastiche_snippet_id = snippet.id
-  vim.b[bufnr].pastiche_short_code = snippet.short_code
-  vim.b[bufnr].pastiche_title = snippet.title
-  vim.b[bufnr].pastiche_language = snippet.language
-  vim.b[bufnr].pastiche_color = snippet.color
+  vim.b[bufnr].pastiche_snippet_id = normalize_value(snippet.id)
+  vim.b[bufnr].pastiche_short_code = short_code
+  vim.b[bufnr].pastiche_title = title
+  vim.b[bufnr].pastiche_language = language
+  vim.b[bufnr].pastiche_color = color
   vim.b[bufnr].pastiche_is_public = snippet.is_public == true
   vim.b[bufnr].pastiche_is_pinned = snippet.is_pinned == true
   vim.b[bufnr].pastiche_mode = snippet.mode or "existing"
+  vim.bo[bufnr].filetype = derive_filetype(bufnr, language)
 end
 
 function M.rename_buffer(bufnr)
@@ -45,9 +87,7 @@ function M.rename_buffer(bufnr)
     vim.api.nvim_buf_set_name(bufnr, "pastiche://new")
     return
   end
-  local short_code = vim.b[bufnr].pastiche_short_code
-    or vim.b[bufnr].pastiche_snippet_id
-    or "snippet"
+  local short_code = vim.b[bufnr].pastiche_short_code or vim.b[bufnr].pastiche_snippet_id or "snippet"
   local slug = util.slugify(vim.b[bufnr].pastiche_title or "snippet")
   vim.api.nvim_buf_set_name(bufnr, string.format("pastiche://%s-%s", short_code, slug))
 end
@@ -89,13 +129,7 @@ function M.open_existing(snippet, mode)
     if vim.bo[existing].modified then
       return existing
     end
-    vim.api.nvim_buf_set_lines(
-      existing,
-      0,
-      -1,
-      false,
-      vim.split(snippet.content or "", "\n", { plain = true })
-    )
+    vim.api.nvim_buf_set_lines(existing, 0, -1, false, vim.split(snippet.content or "", "\n", { plain = true }))
     set_buffer_metadata(existing, vim.tbl_extend("force", snippet, { mode = "existing" }))
     M.rename_buffer(existing)
     vim.bo[existing].modified = false
@@ -108,13 +142,7 @@ function M.open_existing(snippet, mode)
   vim.bo[bufnr].buftype = ""
   vim.bo[bufnr].bufhidden = "hide"
   vim.bo[bufnr].swapfile = false
-  vim.api.nvim_buf_set_lines(
-    bufnr,
-    0,
-    -1,
-    false,
-    vim.split(snippet.content or "", "\n", { plain = true })
-  )
+  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, vim.split(snippet.content or "", "\n", { plain = true }))
   set_buffer_metadata(bufnr, vim.tbl_extend("force", snippet, { mode = "existing" }))
   M.rename_buffer(bufnr)
   vim.bo[bufnr].modified = false

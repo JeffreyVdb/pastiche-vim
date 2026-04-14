@@ -4,6 +4,14 @@ local notify = require("pastiche.notify")
 local util = require("pastiche.util")
 
 local M = {}
+local valid_colors = {
+  red = true,
+  orange = true,
+  green = true,
+  blue = true,
+  purple = true,
+  none = true,
+}
 
 local backend_impl = backend
 local input_impl = function(opts, cb)
@@ -15,10 +23,14 @@ local function is_managed(bufnr)
 end
 
 local function current_fields(bufnr)
+  local color = vim.b[bufnr].pastiche_color
+  if color == vim.NIL then
+    color = nil
+  end
   return {
     title = vim.b[bufnr].pastiche_title,
     language = vim.b[bufnr].pastiche_language,
-    color = vim.b[bufnr].pastiche_color,
+    color = color,
     content = util.join_lines(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)),
   }
 end
@@ -31,7 +43,11 @@ end
 
 local function finish_error(bufnr, err)
   vim.bo[bufnr].modified = true
-  notify.error(err.message or "Pastiche save failed")
+  local message = err.message or "Pastiche save failed"
+  if err.stderr and err.stderr ~= "" then
+    message = string.format("%s: %s", message, err.stderr)
+  end
+  notify.error(message)
 end
 
 local function with_write_lock(bufnr, fn)
@@ -54,6 +70,16 @@ function M.save_buffer(bufnr)
 
   with_write_lock(bufnr, function(done)
     local fields = current_fields(bufnr)
+    if fields.color ~= nil and not valid_colors[fields.color] then
+      done()
+      finish_error(bufnr, {
+        message = string.format(
+          "Invalid color '%s'. Use one of: red, orange, green, blue, purple, none",
+          tostring(fields.color)
+        ),
+      })
+      return
+    end
     local mode = vim.b[bufnr].pastiche_mode
     local function handle(result, success_message)
       done()

@@ -1,3 +1,70 @@
+local function make_copy_command_deps(opts)
+  opts = opts or {}
+  local backend_calls = opts.backend_calls or {}
+  local notifications = opts.notifications or {}
+  local clipboard = opts.clipboard_state or { value = opts.clipboard_value }
+
+  return {
+    sidebar = {
+      open = function() end,
+      refresh = function() end,
+      search = function() end,
+      next_page = function() end,
+      prev_page = function() end,
+      open_selected = function() end,
+      get_selected_item = function()
+        return nil
+      end,
+    },
+    buffers = {
+      open_new = function() end,
+      update_metadata = function() end,
+    },
+    metadata = {
+      rename_current = function() end,
+      set_language = function() end,
+      set_color = function() end,
+    },
+    backend = {
+      whoami = function(cb)
+        backend_calls[#backend_calls + 1] = "whoami"
+        cb({ ok = { email = "me@example.test" } })
+      end,
+      get_snippet = function(id, cb)
+        backend_calls[#backend_calls + 1] = "get:" .. id
+        cb({ ok = { id = id, short_code = "abc", content = "body" } })
+      end,
+      resolve_short_code = function(code, cb)
+        backend_calls[#backend_calls + 1] = "resolve:" .. code
+        cb({ ok = { id = "resolved-" .. code } })
+      end,
+      toggle_pin = function(id, cb)
+        backend_calls[#backend_calls + 1] = "pin:" .. id
+        cb({ ok = { id = id } })
+      end,
+      toggle_share = function(id, cb)
+        backend_calls[#backend_calls + 1] = "share:" .. id
+        cb({ ok = { id = id } })
+      end,
+    },
+    open_snippet = function(id, mode)
+      backend_calls[#backend_calls + 1] = string.format("open:%s:%s", id, mode)
+    end,
+    notify = function(message, level)
+      notifications[#notifications + 1] = { message = message, level = level }
+    end,
+    clipboard_set = function(_, value)
+      clipboard.value = value
+    end,
+    clipboard_get = function()
+      return clipboard.value
+    end,
+    ui_input = function(_, cb)
+      cb(nil)
+    end,
+  }
+end
+
 return {
   {
     name = "setup registers commands and forwards key command actions",
@@ -145,6 +212,7 @@ return {
         "PasticheVSplitOpen",
         "PasticheSplitOpen",
         "PasticheNew",
+        "PasticheCopyShortCode",
         "PastichePin",
         "PasticheShare",
         "PasticheRename",
@@ -210,4 +278,159 @@ return {
       assert(vim.tbl_contains(buffer_updates, "snippet-1"))
     end,
   },
+  {
+    name = "copy short code writes the current snippet code to the + register",
+    run = function()
+      local pastiche = require("pastiche")
+      local commands = require("pastiche.commands")
+      local backend_calls = {}
+      local notifications = {}
+      local clipboard = {}
+
+      commands._set_dependencies(make_copy_command_deps({
+        backend_calls = backend_calls,
+        notifications = notifications,
+        clipboard_state = clipboard,
+      }))
+
+      pastiche.setup({ keymaps = { enabled = false }, open_mode = "current" })
+
+      local buf = vim.api.nvim_get_current_buf()
+      vim.b[buf].pastiche_managed = true
+      vim.b[buf].pastiche_mode = "existing"
+      vim.b[buf].pastiche_short_code = "abc123"
+
+      vim.cmd("PasticheCopyShortCode")
+
+      assert(vim.tbl_isempty(backend_calls))
+      assert(#notifications == 1)
+      assert(notifications[1].message == "Copied Pastiche short code to clipboard: abc123")
+      assert(clipboard.value == "abc123")
+    end,
+  },
+  {
+    name = "copy short code rejects unmanaged and unsaved snippet buffers",
+    run = function()
+      local pastiche = require("pastiche")
+      local commands = require("pastiche.commands")
+      local backend_calls = {}
+      local notifications = {}
+      local clipboard = {}
+
+      commands._set_dependencies(make_copy_command_deps({
+        backend_calls = backend_calls,
+        notifications = notifications,
+        clipboard_state = clipboard,
+      }))
+
+      pastiche.setup({ keymaps = { enabled = false }, open_mode = "current" })
+
+      local buf = vim.api.nvim_get_current_buf()
+      vim.b[buf].pastiche_managed = nil
+      vim.b[buf].pastiche_mode = nil
+      vim.b[buf].pastiche_short_code = nil
+
+      vim.cmd("PasticheCopyShortCode")
+
+      assert(vim.tbl_isempty(backend_calls))
+      assert(#notifications == 1)
+      assert(notifications[1].message == "Pastiche copy requires existing managed snippet")
+      assert(clipboard.value == nil)
+    end,
+  },
+  {
+    name = "copy short code rejects managed new snippet buffers",
+    run = function()
+      local pastiche = require("pastiche")
+      local commands = require("pastiche.commands")
+      local backend_calls = {}
+      local notifications = {}
+      local clipboard = {}
+
+      commands._set_dependencies(make_copy_command_deps({
+        backend_calls = backend_calls,
+        notifications = notifications,
+        clipboard_state = clipboard,
+      }))
+
+      pastiche.setup({ keymaps = { enabled = false }, open_mode = "current" })
+
+      local buf = vim.api.nvim_get_current_buf()
+      vim.b[buf].pastiche_managed = true
+      vim.b[buf].pastiche_mode = "new"
+      vim.b[buf].pastiche_short_code = nil
+
+      vim.cmd("PasticheCopyShortCode")
+
+      assert(vim.tbl_isempty(backend_calls))
+      assert(#notifications == 1)
+      assert(notifications[1].message == "Pastiche copy requires existing managed snippet")
+      assert(clipboard.value == nil)
+    end,
+  },
+  {
+    name = "copy short code rejects missing short code on existing managed buffers",
+    run = function()
+      local pastiche = require("pastiche")
+      local commands = require("pastiche.commands")
+      local backend_calls = {}
+      local notifications = {}
+      local clipboard = {}
+
+      commands._set_dependencies(make_copy_command_deps({
+        backend_calls = backend_calls,
+        notifications = notifications,
+        clipboard_state = clipboard,
+      }))
+
+      pastiche.setup({ keymaps = { enabled = false }, open_mode = "current" })
+
+      local buf = vim.api.nvim_get_current_buf()
+      vim.b[buf].pastiche_managed = true
+      vim.b[buf].pastiche_mode = "existing"
+      vim.b[buf].pastiche_short_code = nil
+
+      vim.cmd("PasticheCopyShortCode")
+
+      assert(vim.tbl_isempty(backend_calls))
+      assert(#notifications == 1)
+      assert(notifications[1].message == "Current snippet has no short code yet")
+      assert(clipboard.value == nil)
+    end,
+  },
+  {
+    name = "copy short code fails when clipboard read-back does not match",
+    run = function()
+
+      local pastiche = require("pastiche")
+      local commands = require("pastiche.commands")
+      local backend_calls = {}
+      local notifications = {}
+      local clipboard = { value = "wrong-value" }
+      local deps = make_copy_command_deps({
+        backend_calls = backend_calls,
+        notifications = notifications,
+        clipboard_state = clipboard,
+      })
+      deps.clipboard_get = function()
+        return "wrong-value"
+      end
+      commands._set_dependencies(deps)
+
+      pastiche.setup({ keymaps = { enabled = false }, open_mode = "current" })
+
+      local buf = vim.api.nvim_get_current_buf()
+      vim.b[buf].pastiche_managed = true
+      vim.b[buf].pastiche_mode = "existing"
+      vim.b[buf].pastiche_short_code = "abc123"
+
+      vim.cmd("PasticheCopyShortCode")
+
+      assert(vim.tbl_isempty(backend_calls))
+      assert(#notifications == 1)
+      assert(notifications[1].message == "Could not copy short code to clipboard register +")
+      assert(clipboard.value == "abc123")
+    end,
+  },
 }
+
